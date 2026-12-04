@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bangkok Pottery & Ceramic Studios Map</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Prompt for crisp Thai & English typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+
+    <!-- Tailwind Config for Custom Earthy Ceramic Palette -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Prompt', 'sans-serif'],
+                    },
+                    colors: {
+                        cream: '#FAF6F0',
+                        sand: '#EFE6D8',
+                        terracotta: '#C86D51',
+                        'terracotta-dark': '#A8543B',
+                        clay: '#3D2C2E',
+                        'clay-light': '#7A635E',
+                        sage: '#8C9A84'
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Ensure full-height layout without unwanted scrollbars */
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            background-color: #FAF6F0;
+            color: #3D2C2E;
+        }
+
+        /* Custom Leaflet Marker Styling */
+        .custom-pin-wrapper {
+            background: transparent;
+            border: none;
+        }
+
+        .ceramic-pin {
+            width: 38px;
+            height: 38px;
+            border-radius: 50% 50% 50% 0;
+            background: #C86D51;
+            position: relative;
+            transform: rotate(-45deg);
+            box-shadow: 0 4px 12px rgba(61, 44, 46, 0.35);
+            border: 3px solid #FAF6F0;
+            transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .ceramic-pin-inner {
+            transform: rotate(45deg);
+            color: #FAF6F0;
+            font-size: 16px;
+            line-height: 1;
+        }
+
+        .ceramic-pin:hover {
+            transform: rotate(-45deg) scale(1.15);
+            background: #A8543B;
+        }
+
+        .ceramic-pin.active {
+            background: #3D2C2E;
+            transform: rotate(-45deg) scale(1.22);
+            border-color: #C86D51;
+            box-shadow: 0 0 0 6px rgba(200, 109, 81, 0.28), 0 8px 16px rgba(61, 44, 46, 0.4);
+        }
+
+        /* Custom Scrollbar for Sidebar */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #FAF6F0;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #D7C7B8;
+            border-radius: 9999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: #C86D51;
+        }
+    </style>
+</head>
+<body class="flex flex-col md:flex-row h-screen w-screen overflow-hidden font-sans">
+
+    <!-- Left Sidebar -->
+    <aside class="w-full md:w-96 h-2/5 md:h-full bg-cream border-b md:border-b-0 md:border-r border-sand flex flex-col z-20 shadow-lg shrink-0">
+        <!-- Sidebar Header -->
+        <div class="p-4 md:p-5 border-b border-sand flex items-center justify-between gap-3 bg-cream">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-full bg-terracotta text-cream flex items-center justify-center text-lg shadow-sm shrink-0">
+                    🏺
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-base md:text-lg font-bold text-clay truncate">Bangkok Clay Map</h1>
+                    <p class="text-xs text-clay-light truncate">ปักหมุดสตูดิโอปั้นดินเผา &amp; เซรามิกในกรุงเทพฯ</p>
+                </div>
+            </div>
+            <button id="resetMapBtn" title="ดูภาพรวมทั้งหมด" class="px-3 py-2 rounded-xl bg-sand/70 hover:bg-sand text-clay text-xs font-medium transition-colors cursor-pointer shrink-0">
+                ภาพรวม
+            </button>
+        </div>
+
+        <!-- Studio List Container -->
+        <div id="studioList" class="flex-1 overflow-y-auto custom-scroll p-3 md:p-4 space-y-3">
+            <!-- Studio cards will be injected here by JavaScript -->
+        </div>
+    </aside>
+
+    <!-- Main Map Area -->
+    <main class="relative flex-1 h-3/5 md:h-full w-full bg-sand/30">
+        <!-- Leaflet Map Container -->
+        <div id="map" class="w-full h-full z-10"></div>
+
+        <!-- Floating Preview Card (Hidden by default, shown on first click) -->
+        <div id="previewCard" class="hidden absolute bottom-4 left-4 right-4 md:left-auto md:right-6 md:bottom-6 md:w-96 z-30 bg-cream/95 backdrop-blur-md rounded-2xl shadow-2xl border border-sand overflow-hidden cursor-pointer transform transition-all duration-300 hover:scale-[1.01] group">
+            <!-- Image Section -->
+            <div class="relative h-40 md:h-48 w-full bg-sand overflow-hidden">
+                <img id="previewImage" src="" alt="Studio Preview" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
+
+                <!-- Close Button -->
+                <button id="closePreviewBtn" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-clay/70 hover:bg-clay text-cream flex items-center justify-center text-sm backdrop-blur-sm transition-colors z-10" title="ปิดหน้าต่าง">
+                    ✕
+                </button>
+            </div>
+
+            <!-- Content Section -->
+            <div class="p-4 md:p-5">
+                <div class="flex items-start justify-between gap-2">
+                    <h2 id="previewTitle" class="text-base md:text-lg font-bold text-clay leading-snug"></h2>
+                </div>
+                <p id="previewAddress" class="text-xs text-clay-light mt-1.5 leading-relaxed flex items-start gap-1.5">
+                    <span class="shrink-0 mt-0.5">📍</span>
+                    <span id="previewAddressText"></span>
+                </p>
+                <p id="previewHours" class="text-xs text-clay-light mt-1.5 flex items-center gap-1.5">
+                    <span class="shrink-0">🕒</span>
+                    <span id="previewHoursText"></span>
+                </p>
+
+                <div class="mt-3 pt-3 border-t border-sand flex items-center justify-between text-xs font-medium text-terracotta">
+                    <span>แตะการ์ดนี้เพื่อเปิดลิงก์</span>
+                    <span class="group-hover:translate-x-1 transition-transform">ไปยังหน้าเพจ →</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Subtle Toast Notification for Warp Action -->
+        <div id="toast" class="hidden fixed top-4 right-4 z-50 bg-clay text-cream px-4 py-2.5 rounded-xl shadow-lg text-xs md:text-sm font-medium flex items-center gap-2 transition-opacity duration-300">
+            <span>✨</span>
+            <span id="toastText">กำลังเปิดหน้าเพจ...</span>
+        </div>
+    </main>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <script>
+        // ==========================================
+        // 1. STUDIO DATA (Bangkok Pottery & Ceramics)
+        // ==========================================
+        const studios = [
+            {
+                id: 'a-clay-bar',
+                name: 'A Clay Bar',
+                address: 'The Racquet Club, Room 104 Building 11, Khlong Tan Nuea, Watthana, Bangkok 10110',
+                hours: 'ทุกวัน 10:00 - 18:00',
+                lat: 13.7336,
+                lng: 100.5784,
+                url: 'https://www.instagram.com/a_clay_bar',
+                image: 'https://images.unsplash.com/photo-1565193566173-7a0ee3dbe261?auto=format&fit=crop&w=800&q=80',
+                tag: 'วัฒนา'
+            },
+            {
+                id: 'a-clay-club',
+                name: 'A Clay Club',
+                address: 'The Racquet Club, RQ11.104 Thong Lo, Khlong Tan Nuea, Watthana, Bangkok 10110',
+                hours: 'ทุกวัน 10:00 - 18:00',
+                lat: 13.7335,
+                lng: 100.5786,
+                url: 'https://www.instagram.com/aclayclub',
+                image: 'https://images.unsplash.com/photo-1610701596007-11502861dcfa?auto=format&fit=crop&w=800&q=80',
+                tag: 'ทองหล่อ'
+            },
+            {
+                id: 'sanit-handmade',
+                name: 'Sanit Handmade @The Fig Lobby',
+                address: '55 Rimthangrotfaisaipaknam Rd, Khlong Toei, Bangkok 10110',
+                hours: 'ทุกวัน 10:00 - 18:30',
+                lat: 13.7135,
+                lng: 100.5625,
+                url: 'https://www.sanithandmade.com/',
+                image: 'https://images.unsplash.com/photo-1578749556568-bc2c40e68b61?auto=format&fit=crop&w=800&q=80',
+                tag: 'คลองเตย'
+            },
+            {
+                id: 'gigipayne',
+                name: 'GIGIPAYNE Studio | Art & Craft Workshops',
+                address: '1034/8-9 Rama IV Rd, Thung Maha Mek, Sathon, Bangkok 10120',
+                hours: '09:00 - 12:00, 13:00 - 16:00',
+                lat: 13.7226,
+                lng: 100.5476,
+                url: 'https://www.gigipayne.com/',
+                image: 'https://images.unsplash.com/photo-1493106641515-6b5631de4bb9?auto=format&fit=crop&w=800&q=80',
+                tag: 'สาทร'
+            },
+            {
+                id: 'a-clay-cafe',
+                name: 'A Clay Cafe',
+                address: '50 Soi Sathon 8, Silom, Bang Rak, Bangkok 10500',
+                hours: '10:00 - 17:30 (ปิดวันพฤหัสบดี)',
+                lat: 13.7235,
+                lng: 100.5305,
+                url: 'http://www.facebook.com/aclaycafe',
+                image: 'https://images.unsplash.com/photo-1590422749897-47036da0b0ff?auto=format&fit=crop&w=800&q=80',
+                tag: 'สีลม / สาทร'
+            },
+            {
+                id: 'stella-art-cafe',
+                name: 'Stella Art Cafe',
+                address: '1/27 Soi Sukhumvit 30, Khlong Toei, Bangkok 10110',
+                hours: 'จ.-ศ. 10:00 - 18:00',
+                lat: 13.7278,
+                lng: 100.5735,
+                url: 'http://stellaartcafe.com/',
+                image: 'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=800&q=80',
+                tag: 'สุขุมวิท 30'
+            }
+        ];
+
+        // ==========================================
+        // 2. STATE MANAGEMENT
+        // ==========================================
+        let selectedStudioId = null;
+        const markers = {}; // Store Leaflet marker instances by studio ID
+
+        // ==========================================
+        // 3. INITIALIZE LEAFLET MAP
+        // ==========================================
+        const map = L.map('map', {
+            zoomControl: false
+        }).setView([13.726, 100.556], 13);
+
+        L.control.zoom({ position: 'topright' }).addTo(map);
+
+        // Esri World Street Map (No API key required, reliable in sandboxes)
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri',
+            maxZoom: 19
+        }).addTo(map);
+
+        // ==========================================
+        // 4. DOM ELEMENTS
+        // ==========================================
+        const studioListEl = document.getElementById('studioList');
+        const previewCardEl = document.getElementById('previewCard');
+        const previewImageEl = document.getElementById('previewImage');
+        const previewTitleEl = document.getElementById('previewTitle');
+        const previewAddressTextEl = document.getElementById('previewAddressText');
+        const previewHoursTextEl = document.getElementById('previewHoursText');
+        const closePreviewBtn = document.getElementById('closePreviewBtn');
+        const resetMapBtn = document.getElementById('resetMapBtn');
+        const toastEl = document.getElementById('toast');
+        const toastTextEl = document.getElementById('toastText');
+
+        // ==========================================
+        // 5. HELPER FUNCTIONS
+        // ==========================================
+        function createPinIcon(isActive) {
+            return L.divIcon({
+                className: 'custom-pin-wrapper',
+                html: `<div class="ceramic-pin ${isActive ? 'active' : ''}"><span class="ceramic-pin-inner">🏺</span></div>`,
+                iconSize: [38, 38],
+                iconAnchor: [19, 38]
+            });
+        }
+
+        function showToast(message) {
+            toastTextEl.textContent = message;
+            toastEl.classList.remove('hidden');
+            setTimeout(() => {
+                toastEl.classList.add('hidden');
+            }, 2200);
+        }
+
+        function warpToStudio(studio) {
+            showToast(`กำลังเปิดหน้าเพจ ${studio.name}...`);
+            window.open(studio.url, '_blank', 'noopener,noreferrer');
+        }
+
+        function updateUIState() {
+            // Update markers
+            studios.forEach((studio) => {
+                const isActive = studio.id === selectedStudioId;
+                if (markers[studio.id]) {
+                    markers[studio.id].setIcon(createPinIcon(isActive));
+                }
+            });
+
+            // Update sidebar cards
+            const cards = studioListEl.querySelectorAll('[data-studio-id]');
+            cards.forEach((card) => {
+                const isActive = card.dataset.studioId === selectedStudioId;
+                if (isActive) {
+                    card.classList.add('border-terracotta', 'bg-sand/60', 'shadow-md');
+                    card.classList.remove('border-sand', 'bg-white/70');
+                } else {
+                    card.classList.remove('border-terracotta', 'bg-sand/60', 'shadow-md');
+                    card.classList.add('border-sand', 'bg-white/70');
+                }
+            });
+        }
+
+        function selectStudio(studio) {
+            selectedStudioId = studio.id;
+
+            // Pan & zoom map smoothly to studio
+            map.flyTo([studio.lat, studio.lng], 14, {
+                duration: 0.7
+            });
+
+            // Populate preview card
+            previewImageEl.src = studio.image;
+            previewImageEl.onerror = () => {
+                previewImageEl.src = 'https://placehold.co/800x500/EFE6D8/3D2C2E?text=Ceramic+Studio';
+            };
+            previewTitleEl.textContent = studio.name;
+            previewAddressTextEl.textContent = studio.address;
+            previewHoursTextEl.textContent = studio.hours;
+
+            previewCardEl.classList.remove('hidden');
+            updateUIState();
+        }
+
+        function clearSelection() {
+            selectedStudioId = null;
+            previewCardEl.classList.add('hidden');
+            updateUIState();
+        }
+
+        function handleStudioInteraction(studio) {
+            if (selectedStudioId === studio.id) {
+                // Second click -> warp to studio page
+                warpToStudio(studio);
+            } else {
+                // First click -> show preview
+                selectStudio(studio);
+            }
+        }
+
+        // ==========================================
+        // 6. RENDER STUDIO LIST & MAP MARKERS
+        // ==========================================
+        studios.forEach((studio) => {
+            // Create Leaflet marker
+            const marker = L.marker([studio.lat, studio.lng], {
+                icon: createPinIcon(false)
+            }).addTo(map);
+
+            marker.on('click', () => {
+                handleStudioInteraction(studio);
+            });
+
+            markers[studio.id] = marker;
+
+            // Create sidebar card
+            const card = document.createElement('div');
+            card.dataset.studioId = studio.id;
+            card.className = 'p-3.5 rounded-2xl border border-sand bg-white/70 hover:bg-sand/40 transition-all cursor-pointer flex items-center gap-3.5';
+            card.innerHTML = `
+                <img src="${studio.image}" alt="${studio.name}" class="w-16 h-16 rounded-xl object-cover shrink-0 bg-sand" onerror="this.src='https://placehold.co/200x200/EFE6D8/3D2C2E?text=Clay'" />
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="inline-block px-2 py-0.5 rounded-full bg-terracotta/15 text-terracotta text-[10px] font-semibold">${studio.tag}</span>
+                    </div>
+                    <h3 class="text-sm font-bold text-clay mt-1 truncate">${studio.name}</h3>
+                    <p class="text-xs text-clay-light mt-0.5 truncate">${studio.address}</p>
+                </div>
+            `;
+
+            card.addEventListener('click', () => {
+                handleStudioInteraction(studio);
+            });
+
+            studioListEl.appendChild(card);
+        });
+
+        // ==========================================
+        // 7. EVENT LISTENERS
+        // ==========================================
+        previewCardEl.addEventListener('click', () => {
+            const studio = studios.find((s) => s.id === selectedStudioId);
+            if (studio) {
+                warpToStudio(studio);
+            }
+        });
+
+        closePreviewBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            clearSelection();
+        });
+
+        resetMapBtn.addEventListener('click', () => {
+            clearSelection();
+            map.flyTo([13.726, 100.556], 13, { duration: 0.7 });
+        });
+    </script>
+</body>
+</html>
